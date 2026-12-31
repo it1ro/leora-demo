@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>furnimetr — конфигураторы: кухня, ванная, спальня (демо)</title>
+<style>
+  :root{
+    --bg:#f4f1ea; --surface:#fffdf9; --border:#e6e1d6; --text:#211e18; --muted:#7c7465;
+    --accent:#2f6f5c; --accent-ink:#245848; --accent-soft:#e7f0ec;
+    --warn:#8a5a12; --warn-bg:#fbf3e4;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif;
+    font-size:14px;line-height:1.45;background:var(--bg);color:var(--text);overflow:hidden;
+  }
+  .topbar{
+    height:60px;background:var(--surface);border-bottom:1px solid var(--border);
+    display:flex;align-items:center;gap:20px;padding:0 20px;
+  }
+  .brand{display:flex;align-items:center;gap:10px;min-width:210px}
+  .logo{
+    width:32px;height:32px;border-radius:9px;background:var(--accent);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;
+  }
+  .brand h1{margin:0;font-size:15px;font-weight:700;letter-spacing:-.01em}
+  .brand .sub{font-size:11px;color:var(--muted);margin-top:1px}
+  .tabs{display:flex;gap:4px;background:#efece4;border-radius:10px;padding:4px}
+  .tabs button{
+    border:0;background:transparent;padding:7px 16px;border-radius:7px;font:inherit;
+    font-size:13px;color:var(--muted);cursor:pointer;font-weight:600;
+  }
+  .tabs button.active{background:var(--surface);color:var(--accent-ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .info-btn{
+    border:1px solid var(--border);background:#fff;border-radius:8px;padding:7px 12px;
+    font:inherit;font-size:12px;font-weight:600;color:var(--accent-ink);cursor:pointer;
+  }
+  .info-btn:hover{border-color:var(--accent);background:var(--accent-soft)}
+  .top-note{margin-left:auto;font-size:11.5px;color:var(--muted)}
+  main{display:grid;grid-template-columns:330px minmax(0,1fr) 310px;height:calc(100vh - 60px)}
+  .panel{background:var(--surface);overflow-y:auto;min-height:0}
+  .panel.left{border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+  .controls{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+  .demo-note{
+    padding:12px 18px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);
+    background:#faf7f1;line-height:1.5;
+  }
+  .panel.right{border-left:1px solid var(--border);padding:18px 18px 26px}
+  .group{
+    border:1px solid var(--border);border-radius:12px;padding:12px 14px;
+    display:flex;flex-direction:column;gap:10px;background:#fffefa;
+  }
+  .group h2{
+    margin:0;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;
+    color:var(--muted);font-weight:700;
+  }
+  .field{display:flex;flex-direction:column;gap:4px}
+  .field label{font-size:12.5px;display:flex;justify-content:space-between;gap:8px}
+  .field label b{font-weight:700;color:var(--accent-ink);font-size:12px;white-space:nowrap}
+  input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+  select{
+    width:100%;padding:7px 8px;border:1px solid var(--border);border-radius:7px;
+    background:#fff;font:inherit;font-size:13px;color:var(--text);
+  }
+  .chk{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;cursor:pointer}
+  .chk input{accent-color:var(--accent);margin:2px 0 0}
+  .mod-list{display:flex;flex-direction:column;gap:6px}
+  .mod-row{display:flex;align-items:center;gap:6px}
+  .mod-n{width:16px;font-size:11px;color:var(--muted);text-align:right}
+  .mod-row select{flex:1}
+  .icon-btn{
+    width:28px;height:28px;border:1px solid var(--border);background:#fff;border-radius:7px;
+    color:var(--muted);cursor:pointer;font-size:15px;line-height:1;flex:none;
+  }
+  .icon-btn:hover{border-color:#d6b9b0;color:#a8442f}
+  .add-btn{
+    border:1px dashed #cdc6b8;background:transparent;border-radius:8px;padding:7px;
+    font:inherit;font-size:12px;color:var(--accent-ink);cursor:pointer;font-weight:600;
+  }
+  .add-btn:hover{background:var(--accent-soft)}
+  .sum-line{font-size:11.5px;color:var(--muted)}
+  .sum-line b{color:var(--text)}
+  #viewport{position:relative;min-width:0;min-height:0;background:#f3f0ea;overflow:hidden}
+  #viewport canvas{display:block}
+  .view-buttons{
+    position:absolute;left:16px;bottom:16px;display:flex;gap:4px;z-index:2;
+    background:rgba(255,253,249,.92);border:1px solid var(--border);border-radius:9px;
+    padding:4px;backdrop-filter:blur(4px);
+  }
+  .view-buttons button{
+    border:0;background:transparent;padding:6px 12px;border-radius:6px;font:inherit;
+    font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;
+  }
+  .view-buttons button:hover{color:var(--accent-ink);background:var(--accent-soft)}
+  .viewport-hint{position:absolute;right:16px;bottom:18px;font-size:11px;color:#9a9385;z-index:2}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+  .panel-head h2{
+    font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);
+    margin:0;font-weight:700;
+  }
+  .pill{
+    font-size:11px;font-weight:700;color:var(--accent-ink);background:var(--accent-soft);
+    border-radius:20px;padding:3px 10px;
+  }
+  .section{margin-top:18px}
+  #spec{display:flex;flex-direction:column}
+  .spec-row{
+    display:flex;justify-content:space-between;gap:10px;padding:8px 0;
+    border-bottom:1px dashed var(--border);
+  }
+  .spec-row:last-child{border-bottom:0}
+  .spec-name{font-size:12.5px;font-weight:600}
+  .spec-note{font-size:11px;color:var(--muted);margin-top:1px}
+  .spec-qty{font-size:12px;font-weight:700;color:var(--accent-ink);white-space:nowrap}
+  .stats{font-size:11.5px;color:var(--muted);margin:12px 0}
+  .warn-box{
+    background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:8px 10px;
+    font-size:11.5px;display:flex;flex-direction:column;gap:3px;margin-bottom:12px;
+  }
+  .checklist{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+  .check-row{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;cursor:pointer}
+  .check-row input{accent-color:var(--accent);margin:2px 0 0}
+  .check-row.auto{color:var(--muted);cursor:default}
+  .tick{color:var(--accent);font-weight:700}
+  button.primary{
+    width:100%;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;
+    font:inherit;font-weight:700;cursor:pointer;font-size:13px;
+  }
+  button.primary:hover:not(:disabled){filter:brightness(1.05)}
+  button.primary:disabled{background:#ded8cc;color:#9a9385;cursor:not-allowed}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:8px}
+  .hint.ok{color:var(--accent-ink);font-weight:600}
+  .export-row{display:flex;gap:8px;margin-top:18px}
+  button.secondary{
+    flex:1;padding:9px 6px;border:1px solid var(--border);border-radius:8px;background:#fff;
+    color:var(--accent-ink);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;
+  }
+  button.secondary:hover{border-color:var(--accent);background:var(--accent-soft)}
+  .modal-backdrop{
+    position:fixed;inset:0;background:rgba(31,28,22,.45);display:flex;align-items:center;
+    justify-content:center;z-index:10;padding:20px;
+  }
+  .modal-backdrop[hidden]{display:none}
+  .modal{
+    background:var(--surface);border-radius:16px;max-width:580px;width:100%;max-height:86vh;
+    overflow:auto;padding:26px 28px;position:relative;box-shadow:0 20px 60px rgba(0,0,0,.25);
+  }
+  .modal h2{margin:0 0 10px;font-size:18px;letter-spacing:-.01em}
+  .modal p,.modal li{font-size:13px;color:#403b31}
+  .modal p{margin:8px 0}
+  .modal ul{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+  .modal-close{
+    position:absolute;top:10px;right:14px;border:0;background:transparent;font-size:22px;
+    color:var(--muted);cursor:pointer;line-height:1.2;
+  }
+  .modal .primary{margin-top:16px}
+  @media (max-width:1100px){
+    main{grid-template-columns:290px minmax(0,1fr) 270px}
+  }
+  @media (max-width:860px){
+    body{overflow:auto}
+    .topbar{height:auto;flex-wrap:wrap;padding:10px 14px;gap:10px}
+    .top-note{display:none}
+    main{display:block;height:auto}
+    .panel.left,.panel.right{max-height:none;border:0;border-bottom:1px solid var(--border)}
+    #viewport{height:60vh}
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">f</div>
+      <div>
+        <h1>furnimetr</h1>
+        <div class="sub">конфигураторы · LEORA</div>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button type="button" data-cat="kitchen" class="active">Кухня</button>
+      <button type="button" data-cat="bathroom">Ванная</button>
+      <button type="button" data-cat="bedroom">Спальня</button>
+    </nav>
+    <button class="info-btn" id="info-btn" type="button">О демо</button>
+    <div class="top-note">демо-прототип · 2026-12-31</div>
+  </header>
+
+  <main>
+    <aside class="panel left">
+      <div class="controls" id="controls"></div>
+      <div class="demo-note">Демо для LEORA: геометрия, материалы и цены условные. Открывается двойным кликом, без сети. Размеры кухни — из ряда прайса; блокеры — из чек-листа категории. Геометрия не хранится: всё пересобирается из параметров.</div>
+    </aside>
+
+    <section id="viewport">
+      <div class="view-buttons">
+        <button type="button" data-view="3d">3D</button>
+        <button type="button" data-view="front">Фасад</button>
+        <button type="button" data-view="plan">План</button>
+      </div>
+      <div class="viewport-hint">перетаскивание — вращение · колесо — зум</div>
+    </section>
+
+    <aside class="panel right">
+      <div class="panel-head"><h2>Спецификация</h2><span class="pill" id="cat-pill">Кухня</span></div>
+      <div id="spec"></div>
+      <div class="stats" id="stats"></div>
+      <div id="warnings"></div>
+
+      <div class="section">
+        <div class="panel-head"><h2>Проверка · блокеры</h2></div>
+        <div id="checklist" class="checklist"></div>
+        <button class="primary" id="transfer-btn" type="button">Передать в работу</button>
+        <div class="hint" id="transfer-hint"></div>
+      </div>
+
+      <div class="export-row">
+        <button class="secondary" id="export-json" type="button">JSON (конфигурация)</button>
+        <button class="secondary" id="export-dxf" type="button">DXF (панели)</button>
+      </div>
+    </aside>
+  </main>
+
+  <div class="modal-backdrop" id="info-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="info-title">
+      <button class="modal-close" id="info-close" type="button" aria-label="Закрыть">×</button>
+      <h2 id="info-title">Что это за демо</h2>
+      <p>Внутренний конфигуратор для менеджера: три категории — <b>кухня</b>, <b>ванная</b>, <b>спальня</b>.
+        Один движок, разные профили: параметры → 3D → спецификация.</p>
+      <ul>
+        <li>Слева меняете размеры, состав и материалы — сцена пересобирается мгновенно.</li>
+        <li>В центре: <b>3D</b>, <b>фасад</b> и <b>план</b>; вращение — перетаскиванием, зум — колесом.</li>
+        <li>Справа — живая спецификация и <b>блокеры</b>: передача включается только после снятия вопросов.</li>
+        <li>Спальня: отметьте «Показать наполнение» — увидите внутреннее наполнение шкафа.</li>
+        <li>Кухня: добавьте модуль или включите пенал; при конфликте появится предупреждение.</li>
+        <li>Ванная: сделайте зеркало шире тумбы — конфигуратор это подсветит.</li>
+        <li><b>JSON</b> — конфигурация + BOM; <b>DXF</b> — контуры панелей для передачи конструктору.</li>
+      </ul>
+      <p><b>Граница:</b> это не CAD и не замена Базису. Менеджер согласует вид и состав, конструктор делает
+        присадку, кромки и раскрой в Базис. Геометрия не хранится — пересобирается из параметров.</p>
+      <p>Материалы, размеры и цены в демо условные: цель — показать подход и уровень проработки,
+        а не готовый продукт.</p>
+      <button class="primary" id="info-ok" type="button">Понятно, смотрю</button>
+    </div>
+  </div>
+
+  <script src="./three.min.js"></script>
+  <script src="./leora3d-model.js"></script>
+  <script src="./model.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
