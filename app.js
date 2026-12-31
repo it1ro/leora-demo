@@ -56,6 +56,11 @@
   var phi = 1.15;
 
   function defaultView() {
+    // У угловой кухни с боковой справа открытая сторона — слева-спереди.
+    if (state.category === 'kitchen') {
+      var c = cat();
+      if (c.layout === 'l' && c.side === 'right') return { theta: Math.PI + 0.6, phi: 1.15 };
+    }
     return { theta: Math.PI - 0.6, phi: 1.15 };
   }
 
@@ -218,7 +223,7 @@
   function layoutSeg(c) {
     var items = [
       { k: 'straight', t: 'Прямая', icon: '<path d="M3 6h22v5H3z"/>' },
-      { k: 'l', t: 'Угловая', icon: '<path d="M3 4h22v5H8v9H3z"/>' },
+      { k: 'l', t: 'Угловая', icon: '<path d="M3 4h22v5H8v9H3z"' + (c.side === 'right' ? ' transform="translate(28 0) scale(-1 1)"' : '') + '/>' },
       { k: 'u', t: 'П-образная', icon: '<path d="M3 4h22v14h-5v-9H8v9H3z"/>' },
     ];
     return '<div class="seg">' + items.map(function (it) {
@@ -228,18 +233,27 @@
     }).join('') + '</div>';
   }
 
+  function sideSeg(c) {
+    var cur = c.side === 'right' ? 'right' : 'left';
+    return '<div class="seg seg-2">' +
+      '<button type="button" data-side="left"' + (cur === 'left' ? ' class="active"' : '') + '>Боковая слева</button>' +
+      '<button type="button" data-side="right"' + (cur === 'right' ? ' class="active"' : '') + '>Боковая справа</button>' +
+      '</div>';
+  }
+
   function compRow(label, arr) {
     return '<div class="comp-row"><span>' + label + '</span><b>' + (arr && arr.length ? arr.join(' + ') : '—') + '</b></div>';
   }
 
   function compositionHtml(rows) {
     var h = '';
-    if (rows.baseA.length) h += compRow('Низ A', rows.baseA);
-    if (rows.baseB.length) h += compRow('Низ B', rows.baseB);
-    if (rows.baseC.length) h += compRow('Низ C', rows.baseC);
-    if (rows.upperA.length) h += compRow('Верх A', rows.upperA);
-    if (rows.upperB.length) h += compRow('Верх B', rows.upperB);
-    if (rows.upperC.length) h += compRow('Верх C', rows.upperC);
+    function add(label, arr) { if (arr && arr.length) h += compRow(label, arr); }
+    add('Низ A', rows.baseA);
+    if (rows.layout === 'l') add('Низ бок', rows.side === 'right' ? rows.baseC : rows.baseB);
+    else if (rows.layout === 'u') { add('Низ B', rows.baseB); add('Низ C', rows.baseC); }
+    add('Верх A', rows.upperA);
+    if (rows.layout === 'l') add('Верх бок', rows.side === 'right' ? rows.upperC : rows.upperB);
+    else if (rows.layout === 'u') { add('Верх B', rows.upperB); add('Верх C', rows.upperC); }
     return h || '<div class="comp-empty">Нет модулей</div>';
   }
 
@@ -247,7 +261,9 @@
     var rows = CFG.kitchenRows(c);
     return '' +
       '<div class="group"><h2>Планировка</h2>' + layoutSeg(c) +
+        (c.layout === 'l' ? '<div class="field"><label>Боковая сторона</label>' + sideSeg(c) + '</div>' : '') +
         '<div class="note">' + (c.layout === 'u' ? 'A — ширина задней стены, B и C — боковые. ' : '') +
+        (c.layout === 'l' ? 'Боковую стену можно поставить слева или справа. ' : '') +
         'Углы занимают угловые модули 600×600.</div>' +
       '</div>' +
       '<div class="group"><h2>Стены, мм</h2>' +
@@ -365,14 +381,22 @@
   });
 
   controlsEl.addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-layout]');
-    if (!btn) return;
     var c = cat();
-    c.layout = btn.dataset.layout;
-    if (c.layout !== 'straight' && c.walls.B < 1200) c.walls.B = 1200;
-    if (c.layout === 'u' && c.walls.C < 1200) c.walls.C = 1200;
-    renderControls();
-    rebuild(true);
+    var layoutBtn = e.target.closest('[data-layout]');
+    if (layoutBtn) {
+      c.layout = layoutBtn.dataset.layout;
+      if (c.layout !== 'straight' && c.walls.B < 1200) c.walls.B = 1200;
+      if (c.layout === 'u' && c.walls.C < 1200) c.walls.C = 1200;
+      renderControls();
+      rebuild(true);
+      return;
+    }
+    var sideBtn = e.target.closest('[data-side]');
+    if (sideBtn) {
+      c.side = sideBtn.dataset.side;
+      renderControls();
+      rebuild(true);
+    }
   });
 
   // --- Вкладки категорий ---

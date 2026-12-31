@@ -51,6 +51,7 @@
   var DEFAULTS = {
     kitchen: {
       layout: 'l',
+      side: 'left',
       walls: { A: 3000, B: 2400, C: 2400 },
       tall: true,
       tallWidth: 600,
@@ -192,19 +193,25 @@
     var layout = c.layout || 'straight';
     var A = c.walls.A, B = c.walls.B, C = c.walls.C;
     var isU = layout === 'u';
-    var corner = layout !== 'straight';
+    var isL = layout === 'l';
+    var side = isL && c.side === 'right' ? 'right' : 'left';
+    var leftWall = isU || (isL && side === 'left') ? B : 0;
+    var rightWall = isU ? C : (isL && side === 'right' ? B : 0);
+    var cornerLeft = leftWall > 0;
+    var cornerRight = rightWall > 0;
     var warnings = [];
 
-    var baseStartA = corner ? 600 : 0;
-    var baseRightReserve = isU ? 600 : 0;
+    var leftReserve = cornerLeft ? 600 : 0;
+    var rightReserve = cornerRight ? 600 : 0;
+    var tallOnLeft = isL && side === 'right';
     var tallW = 0;
     if (c.tall) {
-      if (A - baseStartA - baseRightReserve >= c.tallWidth) tallW = c.tallWidth;
+      if (A - leftReserve - rightReserve >= c.tallWidth) tallW = c.tallWidth;
       else warnings.push('Пенал не помещается на стене A — уменьшите его ширину или увеличьте стену.');
     }
-    // Пенал: у П-образной — перед правым углом, у прямой/угловой — в конце стены A.
-    var tallX = isU ? A - baseRightReserve - tallW : A - tallW;
-    var baseEndA = tallX;
+    var tallX = tallOnLeft ? 0 : A - rightReserve - tallW;
+    var baseStartA = leftReserve + (tallOnLeft ? tallW : 0);
+    var baseEndA = A - rightReserve - (tallOnLeft ? 0 : tallW);
     var baseAlen = Math.max(0, baseEndA - baseStartA);
     var baseA = fillWidths(baseAlen, KITCHEN_WIDTHS);
     if (baseAlen > 0 && sum(baseA) < baseAlen) {
@@ -213,63 +220,56 @@
     if (baseAlen === 0 && baseEndA <= baseStartA) warnings.push('Стена A: между углами и пеналом нет места под ряд.');
 
     var baseB = [], baseBEnd = 0;
-    if (corner) {
-      var lenB = Math.max(0, B - 600);
+    if (cornerLeft) {
+      var lenB = Math.max(0, leftWall - 600);
       baseB = fillWidths(lenB, KITCHEN_WIDTHS);
       baseBEnd = -sum(baseB);
-      if (lenB > 0 && sum(baseB) < lenB) {
-        warnings.push('Стена B: остаток ' + (lenB - sum(baseB)) + ' мм не заполнен модулями из ряда.');
-      }
-      if (lenB === 0) warnings.push('Стена B короткая: после углового модуля нет места под ряд.');
+      if (lenB > 0 && sum(baseB) < lenB) warnings.push('Левая боковая стена: остаток ' + (lenB - sum(baseB)) + ' мм не заполнен.');
+      if (lenB === 0) warnings.push('Левая боковая стена короткая: после углового модуля нет места под ряд.');
     }
 
     var baseC = [], baseCEnd = 0;
-    if (isU) {
-      var lenC = Math.max(0, C - 600);
+    if (cornerRight) {
+      var lenC = Math.max(0, rightWall - 600);
       baseC = fillWidths(lenC, KITCHEN_WIDTHS);
       baseCEnd = -sum(baseC);
-      if (lenC > 0 && sum(baseC) < lenC) {
-        warnings.push('Стена C: остаток ' + (lenC - sum(baseC)) + ' мм не заполнен модулями из ряда.');
-      }
-      if (lenC === 0) warnings.push('Стена C короткая: после углового модуля нет места под ряд.');
+      if (lenC > 0 && sum(baseC) < lenC) warnings.push('Правая боковая стена: остаток ' + (lenC - sum(baseC)) + ' мм не заполнен.');
+      if (lenC === 0) warnings.push('Правая боковая стена короткая: после углового модуля нет места под ряд.');
     }
 
-    var upperStartA = corner ? 300 : 0;
+    var upperStartA = cornerLeft ? 300 : (tallOnLeft ? tallW : 0);
     var upperEndA;
-    if (isU) upperEndA = tallW > 0 ? tallX : A - 300;
+    if (tallOnLeft) upperEndA = A - (cornerRight ? 300 : 0);
+    else if (cornerRight) upperEndA = tallW > 0 ? tallX : A - 300;
     else upperEndA = A - tallW;
     var upperAlen = Math.max(0, upperEndA - upperStartA);
     var upperA = fillWidths(upperAlen, KITCHEN_WIDTHS);
-    if (upperAlen > 0 && sum(upperA) < upperAlen) {
-      warnings.push('Верх стены A: остаток ' + (upperAlen - sum(upperA)) + ' мм не заполнен.');
-    }
+    if (upperAlen > 0 && sum(upperA) < upperAlen) warnings.push('Верх стены A: остаток ' + (upperAlen - sum(upperA)) + ' мм не заполнен.');
 
-    var upperB = [], upperBStart = corner ? 300 : 0;
-    if (corner) {
-      var ubLen = Math.max(0, B - 300);
+    var upperB = [], upperBStart = cornerLeft ? 300 : 0;
+    if (cornerLeft) {
+      var ubLen = Math.max(0, leftWall - 300);
       upperB = fillWidths(ubLen, KITCHEN_WIDTHS);
-      if (ubLen > 0 && sum(upperB) < ubLen) {
-        warnings.push('Верх стены B: остаток ' + (ubLen - sum(upperB)) + ' мм не заполнен.');
-      }
+      if (ubLen > 0 && sum(upperB) < ubLen) warnings.push('Верх левой боковой стены: остаток ' + (ubLen - sum(upperB)) + ' мм не заполнен.');
     }
 
-    var upperC = [], upperCStart = isU ? 300 : 0;
-    if (isU) {
-      var ucLen = Math.max(0, C - 300);
+    var upperC = [], upperCStart = cornerRight ? 300 : 0;
+    if (cornerRight) {
+      var ucLen = Math.max(0, rightWall - 300);
       upperC = fillWidths(ucLen, KITCHEN_WIDTHS);
-      if (ucLen > 0 && sum(upperC) < ucLen) {
-        warnings.push('Верх стены C: остаток ' + (ucLen - sum(upperC)) + ' мм не заполнен.');
-      }
+      if (ucLen > 0 && sum(upperC) < ucLen) warnings.push('Верх правой боковой стены: остаток ' + (ucLen - sum(upperC)) + ' мм не заполнен.');
     }
 
-    if (corner && B < 600) warnings.push('Стена B короче 600 мм — угловой модуль не помещается.');
-    if (isU && C < 600) warnings.push('Стена C короче 600 мм — угловой модуль не помещается.');
+    if (cornerLeft && leftWall < 600) warnings.push('Левая боковая стена короче 600 мм — угловой модуль не помещается.');
+    if (cornerRight && rightWall < 600) warnings.push('Правая боковая стена короче 600 мм — угловой модуль не помещается.');
     if (isU && A < 1200) warnings.push('Стена A короче 1200 мм — два угловых модуля не помещаются.');
 
     return {
       layout: layout, A: A, B: B, C: C,
-      corner: corner, isU: isU,
-      zBEnd: 600 - B, zCEnd: 600 - C,
+      side: side, isU: isU,
+      leftWall: leftWall, rightWall: rightWall,
+      cornerLeft: cornerLeft, cornerRight: cornerRight,
+      zBEnd: 600 - leftWall, zCEnd: 600 - rightWall,
       baseStartA: baseStartA, baseEndA: baseEndA, baseA: baseA,
       tallX: tallX, tallW: tallW,
       baseB: baseB, baseC: baseC,
@@ -359,16 +359,16 @@
     var baseD = 600, wallD = 300, baseH = 850, wallH = 720, plinthH = 100, topT = 28;
     var topY = plinthH + baseH;
     var counterY = topY + topT / 2;
-    var A = rows.A, isU = rows.isU, corner = rows.corner;
+    var A = rows.A;
     var warnings = rows.warnings.slice();
 
     // Углы (низ)
-    if (corner) {
+    if (rows.cornerLeft) {
       panels = panels.concat(cornerBase(0, 0, body, face, plinthH, baseD, baseH, 'AB'));
       panels.push(plinthA(0, baseD, 0));
       panels.push(plinthB(baseD, 0, baseD));
     }
-    if (isU) {
+    if (rows.cornerRight) {
       panels = panels.concat(cornerBase(A - baseD, 0, body, face, plinthH, baseD, baseH, 'AC'));
       panels.push(plinthA(A - baseD, A, 0));
       panels.push(plinthB(baseD, 0, A - baseD));
@@ -461,9 +461,14 @@
       }
     }
     if (c.counter) {
-      if (rows.layout === 'straight' || rows.layout === 'l') {
+      if (rows.layout === 'straight') {
         counterA(0, A - rows.tallW);
-        if (rows.layout === 'l') counterB(rows.zBEnd, -30);
+      } else if (rows.layout === 'l' && rows.side === 'left') {
+        counterA(0, A - rows.tallW);
+        counterB(rows.zBEnd, -30);
+      } else if (rows.layout === 'l') {
+        counterA(rows.tallW, A);
+        counterC(rows.zCEnd, -30);
       } else {
         counterA(0, A - baseD - rows.tallW);
         counterA(A - baseD, A);
@@ -497,34 +502,45 @@
     // Стены комнаты — контекст сцены (в BOM не идут)
     panels.push(boxPanel('Стена', A + 40, 2600, 20, A / 2, 1300, baseD + 10,
       FIXED.wall, A + 40, 2600, true));
-    if (corner) {
-      panels.push(boxPanel('Стена', 20, 2600, rows.B, -10, 1300, 600 - rows.B / 2,
-        FIXED.wall, rows.B, 2600, true));
+    if (rows.cornerLeft) {
+      panels.push(boxPanel('Стена', 20, 2600, rows.leftWall, -10, 1300, 600 - rows.leftWall / 2,
+        FIXED.wall, rows.leftWall, 2600, true));
     }
-    if (isU) {
-      panels.push(boxPanel('Стена', 20, 2600, rows.C, A + 10, 1300, 600 - rows.C / 2,
-        FIXED.wall, rows.C, 2600, true));
+    if (rows.cornerRight) {
+      panels.push(boxPanel('Стена', 20, 2600, rows.rightWall, A + 10, 1300, 600 - rows.rightWall / 2,
+        FIXED.wall, rows.rightWall, 2600, true));
     }
 
     var baseCount = rows.baseA.length + rows.baseB.length + rows.baseC.length;
     var upperCount = rows.upperA.length + rows.upperB.length + rows.upperC.length;
-    var corners = (rows.corner ? 1 : 0) + (rows.isU ? 1 : 0);
-    var baseNote = [
-      rows.baseA.length ? 'A: ' + rows.baseA.join(' + ') : null,
-      rows.baseB.length ? 'B: ' + rows.baseB.join(' + ') : null,
-      rows.baseC.length ? 'C: ' + rows.baseC.join(' + ') : null,
-    ].filter(Boolean).join(' · ');
-    var upperNote = [
-      rows.upperA.length ? 'A: ' + rows.upperA.join(' + ') : null,
-      rows.upperB.length ? 'B: ' + rows.upperB.join(' + ') : null,
-      rows.upperC.length ? 'C: ' + rows.upperC.join(' + ') : null,
-    ].filter(Boolean).join(' · ');
-    var wallsNote = 'A ' + rows.A +
-      (rows.corner ? ' · B ' + rows.B : '') +
-      (rows.isU ? ' · C ' + rows.C : '') + ' мм';
+    var corners = (rows.cornerLeft ? 1 : 0) + (rows.cornerRight ? 1 : 0);
+    function rowNote(a, b, c) {
+      var parts = [];
+      if (a.length) parts.push('A: ' + a.join(' + '));
+      if (rows.layout === 'l') {
+        var sArr = rows.side === 'right' ? c : b;
+        if (sArr.length) parts.push('бок: ' + sArr.join(' + '));
+      } else if (rows.layout === 'u') {
+        if (b.length) parts.push('B: ' + b.join(' + '));
+        if (c.length) parts.push('C: ' + c.join(' + '));
+      }
+      return parts.join(' · ');
+    }
+    var baseNote = rowNote(rows.baseA, rows.baseB, rows.baseC);
+    var upperNote = rowNote(rows.upperA, rows.upperB, rows.upperC);
+    var planNote = LAYOUTS[rows.layout] +
+      (rows.layout === 'l' ? ' · боковая ' + (rows.side === 'right' ? 'справа' : 'слева') : '');
+    var wallsNote;
+    if (rows.layout === 'l') {
+      wallsNote = 'A ' + rows.A + ' · боковая ' + rows.B + ' мм (' + (rows.side === 'right' ? 'справа' : 'слева') + ')';
+    } else if (rows.layout === 'u') {
+      wallsNote = 'A ' + rows.A + ' · B ' + rows.B + ' · C ' + rows.C + ' мм';
+    } else {
+      wallsNote = 'A ' + rows.A + ' мм';
+    }
 
     var items = [
-      { name: 'Планировка', qty: 1, note: LAYOUTS[rows.layout] },
+      { name: 'Планировка', qty: 1, note: planNote },
       { name: 'Стены', qty: 1, note: wallsNote },
     ];
     if (baseCount) items.push({ name: 'Напольные модули', qty: baseCount, note: baseNote });

@@ -86,6 +86,7 @@
   .sum-line b{color:var(--text)}
   .note{font-size:11px;color:var(--muted);line-height:1.45}
   .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+  .seg.seg-2{grid-template-columns:repeat(2,1fr)}
   .seg button{
     display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 4px;
     border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--muted);
@@ -251,7 +252,8 @@
         <li>Справа — живая спецификация и <b>блокеры</b>: передача включается только после снятия вопросов.</li>
         <li>Спальня: отметьте «Показать наполнение» — увидите внутреннее наполнение шкафа.</li>
         <li>Кухня: выберите планировку Прямая / Угловая / П-образная и длины стен — угловые модули,
-          ряды и столешницы пересоберутся сами; при конфликте появится предупреждение.</li>
+          ряды и столешницы пересоберутся сами; у угловой стороны можно переключить боковую стену
+          слева/справа.</li>
         <li>Ванная: сделайте зеркало шире тумбы — конфигуратор это подсветит.</li>
         <li><b>JSON</b> — конфигурация + BOM; <b>DXF</b> — контуры панелей для передачи конструктору.</li>
       </ul>
