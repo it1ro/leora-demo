@@ -1,12 +1,12 @@
 // model.js — демо-конфигураторы LEORA: кухня, ванная, спальня.
 // Параметры — единственный источник правды: из них строится список панелей,
 // который идёт в 3D (app.js), JSON (конфигурация + BomPart) и DXF R12.
-// Кабинетная часть переиспользует Leora3D.buildPanels из ../3d/model.js (spike #7).
+// Кабинетная часть переиспользует Leora3D.buildPanels (копия из ../3d/model.js, spike #7).
 (function (global) {
   'use strict';
 
   var L3 = global.Leora3D;
-  if (!L3) throw new Error('Leora3D не загружен — подключите ../3d/model.js');
+  if (!L3) throw new Error('Leora3D не загружен — подключите leora3d-model.js');
 
   var WIDTH_SERIES = [400, 500, 600, 700, 800, 900, 1000];
 

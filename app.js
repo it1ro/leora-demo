@@ -1,5 +1,5 @@
 // app.js — демо-конфигураторы LEORA: кухня, ванная, спальня.
-// Зависит от глобалов THREE (../3d/three.min.js), Leora3D (../3d/model.js),
+// Зависит от глобалов THREE (three.min.js), Leora3D (leora3d-model.js),
 // LeoraConfig (./model.js).
 (function () {
   'use strict';
