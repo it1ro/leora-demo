@@ -84,6 +84,21 @@
   .add-btn:hover{background:var(--accent-soft)}
   .sum-line{font-size:11.5px;color:var(--muted)}
   .sum-line b{color:var(--text)}
+  .note{font-size:11px;color:var(--muted);line-height:1.45}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+  .seg button{
+    display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 4px;
+    border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--muted);
+    font:inherit;font-size:11px;font-weight:600;cursor:pointer;
+  }
+  .seg button svg{width:28px;height:18px;fill:currentColor;opacity:.7}
+  .seg button:hover{border-color:var(--accent);color:var(--accent-ink)}
+  .seg button.active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+  .seg button.active svg{opacity:1}
+  #composition{display:flex;flex-direction:column;gap:5px}
+  .comp-row{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;color:var(--muted)}
+  .comp-row b{color:var(--text);font-weight:600;text-align:right}
+  .comp-empty{font-size:11.5px;color:var(--muted)}
   #viewport{position:relative;min-width:0;min-height:0;background:#f3f0ea;overflow:hidden}
   #viewport canvas{display:block}
   .view-buttons{
@@ -235,7 +250,8 @@
         <li>В центре: <b>3D</b>, <b>фасад</b> и <b>план</b>; вращение — перетаскиванием, зум — колесом.</li>
         <li>Справа — живая спецификация и <b>блокеры</b>: передача включается только после снятия вопросов.</li>
         <li>Спальня: отметьте «Показать наполнение» — увидите внутреннее наполнение шкафа.</li>
-        <li>Кухня: добавьте модуль или включите пенал; при конфликте появится предупреждение.</li>
+        <li>Кухня: выберите планировку Прямая / Угловая / П-образная и длины стен — угловые модули,
+          ряды и столешницы пересоберутся сами; при конфликте появится предупреждение.</li>
         <li>Ванная: сделайте зеркало шире тумбы — конфигуратор это подсветит.</li>
         <li><b>JSON</b> — конфигурация + BOM; <b>DXF</b> — контуры панелей для передачи конструктору.</li>
       </ul>

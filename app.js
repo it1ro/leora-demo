@@ -55,6 +55,10 @@
   var theta = Math.PI - 0.6;
   var phi = 1.15;
 
+  function defaultView() {
+    return { theta: Math.PI - 0.6, phi: 1.15 };
+  }
+
   function updateCamera() {
     camera.position.set(
       target.x + radius * Math.sin(phi) * Math.sin(theta),
@@ -81,7 +85,11 @@
     var halfDiag = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2;
     var fov = THREE.MathUtils.degToRad(camera.fov);
     radius = Math.max(1200, halfDiag / Math.sin(fov / 2) * 1.08);
-    if (!keepAngles) { theta = Math.PI - 0.6; phi = 1.15; }
+    if (!keepAngles) {
+      var view = defaultView();
+      theta = view.theta;
+      phi = view.phi;
+    }
     updateCamera();
   }
 
@@ -127,6 +135,7 @@
     fitCamera(built.panels, !resetView);
     renderSpec(built);
     renderStats(built);
+    if (state.category === 'kitchen' && built.rows) renderComposition(built.rows);
   }
 
   // --- Спецификация ---
@@ -146,6 +155,11 @@
     var parts = built.panels.filter(function (p) { return !p.decor; });
     var area = parts.reduce(function (s, p) { return s + p.sizeX * p.sizeY; }, 0) / 1e6;
     statsEl.textContent = 'Панелей: ' + parts.length + ' · площадь деталей: ' + area.toFixed(2) + ' м²';
+  }
+
+  function renderComposition(rows) {
+    var el = document.getElementById('composition');
+    if (el) el.innerHTML = compositionHtml(rows);
   }
 
   // --- Блокеры ---
@@ -195,30 +209,56 @@
     return CFG.MATERIALS[group].map(function (m) { return { v: m.code, t: m.name }; });
   }
 
-  function sum(arr) {
-    return arr.reduce(function (s, w) { return s + w; }, 0);
+  function wallRange(label, wall, min, max, value) {
+    return '<div class="field"><label>' + label + ' <b data-val="walls.' + wall + '">' + value + ' мм</b></label>' +
+      '<input type="range" data-wall="' + wall + '" data-unit="мм" min="' + min + '" max="' + max +
+      '" step="100" value="' + value + '"></div>';
   }
 
-  function moduleRow(list, i, w) {
-    var opts = CFG.WIDTH_SERIES.map(function (x) {
-      return '<option value="' + x + '"' + (x === w ? ' selected' : '') + '>' + x + '</option>';
-    }).join('');
-    return '<div class="mod-row"><span class="mod-n">' + (i + 1) + '</span>' +
-      '<select data-list="' + list + '" data-index="' + i + '">' + opts + '</select>' +
-      '<button type="button" class="icon-btn" title="Убрать" data-action="remove" data-list="' + list +
-      '" data-index="' + i + '">×</button></div>';
+  function layoutSeg(c) {
+    var items = [
+      { k: 'straight', t: 'Прямая', icon: '<path d="M3 6h22v5H3z"/>' },
+      { k: 'l', t: 'Угловая', icon: '<path d="M3 4h22v5H8v9H3z"/>' },
+      { k: 'u', t: 'П-образная', icon: '<path d="M3 4h22v14h-5v-9H8v9H3z"/>' },
+    ];
+    return '<div class="seg">' + items.map(function (it) {
+      return '<button type="button" data-layout="' + it.k + '"' +
+        (c.layout === it.k ? ' class="active"' : '') + '>' +
+        '<svg viewBox="0 0 28 18" aria-hidden="true">' + it.icon + '</svg>' + it.t + '</button>';
+    }).join('') + '</div>';
   }
 
-  function moduleList(list, arr) {
-    return '<div class="mod-list">' + arr.map(function (w, i) { return moduleRow(list, i, w); }).join('') + '</div>' +
-      '<button type="button" class="add-btn" data-action="add" data-list="' + list + '">+ модуль</button>' +
-      '<div class="sum-line" data-sum="' + list + '">Итого: <b>' + sum(arr) + ' мм</b></div>';
+  function compRow(label, arr) {
+    return '<div class="comp-row"><span>' + label + '</span><b>' + (arr && arr.length ? arr.join(' + ') : '—') + '</b></div>';
+  }
+
+  function compositionHtml(rows) {
+    var h = '';
+    if (rows.baseA.length) h += compRow('Низ A', rows.baseA);
+    if (rows.baseB.length) h += compRow('Низ B', rows.baseB);
+    if (rows.baseC.length) h += compRow('Низ C', rows.baseC);
+    if (rows.upperA.length) h += compRow('Верх A', rows.upperA);
+    if (rows.upperB.length) h += compRow('Верх B', rows.upperB);
+    if (rows.upperC.length) h += compRow('Верх C', rows.upperC);
+    return h || '<div class="comp-empty">Нет модулей</div>';
   }
 
   function kitchenHtml(c) {
+    var rows = CFG.kitchenRows(c);
     return '' +
-      '<div class="group"><h2>Напольный ряд</h2>' + moduleList('baseWidths', c.baseWidths) + '</div>' +
-      '<div class="group"><h2>Настенный ряд</h2>' + moduleList('wallWidths', c.wallWidths) + '</div>' +
+      '<div class="group"><h2>Планировка</h2>' + layoutSeg(c) +
+        '<div class="note">' + (c.layout === 'u' ? 'A — ширина задней стены, B и C — боковые. ' : '') +
+        'Углы занимают угловые модули 600×600.</div>' +
+      '</div>' +
+      '<div class="group"><h2>Стены, мм</h2>' +
+        wallRange(c.layout === 'u' ? 'Стена A — задняя' : 'Стена A — основная', 'A', 1200, 4200, c.walls.A) +
+        (c.layout !== 'straight' ? wallRange(c.layout === 'u' ? 'Стена B — левая' : 'Стена B — боковая', 'B', 1200, 3600, c.walls.B) : '') +
+        (c.layout === 'u' ? wallRange('Стена C — правая', 'C', 1200, 3600, c.walls.C) : '') +
+      '</div>' +
+      '<div class="group"><h2>Состав рядов</h2>' +
+        '<div class="note">Автонабор из ряда прайса под длину стены.</div>' +
+        '<div id="composition">' + compositionHtml(rows) + '</div>' +
+      '</div>' +
       '<div class="group"><h2>Заполнение</h2>' +
         checkField('Пенал', 'tall', c.tall) +
         selField('Ширина пенала', 'data-key="tallWidth" data-num="1"', [400, 500, 600], c.tallWidth) +
@@ -286,23 +326,24 @@
     controlsEl.innerHTML = html;
   }
 
-  function updateSums() {
-    if (state.category !== 'kitchen') return;
-    var c = cat();
-    ['baseWidths', 'wallWidths'].forEach(function (k) {
-      var el = controlsEl.querySelector('[data-sum="' + k + '"] b');
-      if (el) el.textContent = sum(c[k]) + ' мм';
-    });
-  }
-
   // --- События панели параметров ---
   controlsEl.addEventListener('input', function (e) {
     var t = e.target;
-    if (t.type !== 'range' || !t.dataset.key) return;
-    var key = t.dataset.key;
-    cat()[key] = Number(t.value);
-    var out = controlsEl.querySelector('[data-val="' + key + '"]');
-    if (out) out.textContent = t.value + ' ' + (t.dataset.unit || '');
+    if (t.type !== 'range') return;
+    var c = cat();
+    if (t.dataset.key) {
+      var key = t.dataset.key;
+      c[key] = Number(t.value);
+      var out = controlsEl.querySelector('[data-val="' + key + '"]');
+      if (out) out.textContent = t.value + ' ' + (t.dataset.unit || '');
+    } else if (t.dataset.wall) {
+      var wall = t.dataset.wall;
+      c.walls[wall] = Number(t.value);
+      var out2 = controlsEl.querySelector('[data-val="walls.' + wall + '"]');
+      if (out2) out2.textContent = t.value + ' ' + (t.dataset.unit || '');
+    } else {
+      return;
+    }
     rebuild(false);
   });
 
@@ -320,25 +361,18 @@
     } else if (t.dataset.mat) {
       c[t.dataset.mat] = t.value;
       rebuild(false);
-    } else if (t.dataset.list) {
-      c[t.dataset.list][Number(t.dataset.index)] = Number(t.value);
-      updateSums();
-      rebuild(false);
     }
   });
 
   controlsEl.addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-action]');
+    var btn = e.target.closest('[data-layout]');
     if (!btn) return;
     var c = cat();
-    var list = btn.dataset.list;
-    if (btn.dataset.action === 'add') {
-      if (c[list].length < 6) c[list].push(600);
-    } else if (btn.dataset.action === 'remove') {
-      if (c[list].length > 1) c[list].splice(Number(btn.dataset.index), 1);
-    }
+    c.layout = btn.dataset.layout;
+    if (c.layout !== 'straight' && c.walls.B < 1200) c.walls.B = 1200;
+    if (c.layout === 'u' && c.walls.C < 1200) c.walls.C = 1200;
     renderControls();
-    rebuild(false);
+    rebuild(true);
   });
 
   // --- Вкладки категорий ---
@@ -361,8 +395,13 @@
     var b = e.target.closest('[data-view]');
     if (!b) return;
     var v = b.dataset.view;
-    if (v === '3d') { theta = Math.PI - 0.6; phi = 1.15; }
-    else if (v === 'front') { theta = Math.PI; phi = Math.PI / 2; }
+    if (v === '3d') {
+      var view = defaultView();
+      theta = view.theta; phi = view.phi;
+    } else if (v === 'front') {
+      theta = Math.PI;
+      phi = Math.PI / 2;
+    }
     else if (v === 'plan') { theta = Math.PI; phi = 0.08; }
     updateCamera();
   });

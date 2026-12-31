@@ -8,7 +8,15 @@
   var L3 = global.Leora3D;
   if (!L3) throw new Error('Leora3D не загружен — подключите leora3d-model.js');
 
-  var WIDTH_SERIES = [400, 500, 600, 700, 800, 900, 1000];
+  var LAYOUTS = {
+    straight: 'Прямая',
+    l: 'Угловая (Г)',
+    u: 'П-образная (П)',
+  };
+
+  // Ряды ширин из прайса (шаг 100 мм — как в демо-слайдерах стен).
+  // Порядок задаёт предпочтение при автонаборе.
+  var KITCHEN_WIDTHS = [800, 600, 400, 300, 200, 1000, 900, 700, 500];
 
   var MATERIALS = {
     body: [
@@ -42,8 +50,8 @@
 
   var DEFAULTS = {
     kitchen: {
-      baseWidths: [800, 600, 600, 400],
-      wallWidths: [600, 600, 800],
+      layout: 'l',
+      walls: { A: 3000, B: 2400, C: 2400 },
       tall: true,
       tallWidth: 600,
       counter: true,
@@ -104,6 +112,7 @@
   }
 
   function round(x) { return Math.round(x * 100) / 100; }
+  function sum(arr) { return arr.reduce(function (s, x) { return s + x; }, 0); }
 
   // Универсальная коробка. sx/sy/sz — мировые габариты (x, y, z), faceX/faceY — размер
   // лицевой грани для DXF/BOM; decor — контекст сцены (стена), в спецификацию не идёт.
@@ -147,83 +156,385 @@
     });
   }
 
-  // --- Кухня: ряд напольных + настенных + пенал, общая столешница ---
+  // --- Кухня: гибкая планировка (прямая / Г / П) ---
+  // Прямая: ряд по стене A. Г: A + левая B. П: задняя A + левые B и C (правая),
+  // открытая сторона — к зрителю (−z). Углы занимают угловые модули 600×600,
+  // ряды набираются автоматически из ряда ширин прайса под длину стены.
+
+  // Подбор ширин модулей под длину: сумма точно равна длине, минимум модулей,
+  // мелкие доборы (200–300) штрафуются. 0/невозможно → пустой массив.
+  function fillWidths(total, allowed) {
+    total = Math.round(total);
+    if (total <= 0) return [];
+    var memo = {};
+    function solve(rem) {
+      if (rem === 0) return { cost: 0, arr: [] };
+      if (rem < 0) return null;
+      if (memo[rem] !== undefined) return memo[rem];
+      var best = null;
+      for (var i = 0; i < allowed.length; i++) {
+        var w = allowed[i];
+        if (w > rem) continue;
+        var rest = solve(rem - w);
+        if (!rest) continue;
+        var cost = rest.cost + 1 + (w < 400 ? 1 : 0);
+        if (!best || cost < best.cost) best = { cost: cost, arr: [w].concat(rest.arr) };
+      }
+      memo[rem] = best;
+      return best;
+    }
+    var res = solve(total);
+    return res ? res.arr.slice().sort(function (a, b) { return b - a; }) : [];
+  }
+
+  // Раскладка кухни по стенам: где начинаются ряды, какие ширины подобраны.
+  function kitchenRows(c) {
+    var layout = c.layout || 'straight';
+    var A = c.walls.A, B = c.walls.B, C = c.walls.C;
+    var isU = layout === 'u';
+    var corner = layout !== 'straight';
+    var warnings = [];
+
+    var baseStartA = corner ? 600 : 0;
+    var baseRightReserve = isU ? 600 : 0;
+    var tallW = 0;
+    if (c.tall) {
+      if (A - baseStartA - baseRightReserve >= c.tallWidth) tallW = c.tallWidth;
+      else warnings.push('Пенал не помещается на стене A — уменьшите его ширину или увеличьте стену.');
+    }
+    // Пенал: у П-образной — перед правым углом, у прямой/угловой — в конце стены A.
+    var tallX = isU ? A - baseRightReserve - tallW : A - tallW;
+    var baseEndA = tallX;
+    var baseAlen = Math.max(0, baseEndA - baseStartA);
+    var baseA = fillWidths(baseAlen, KITCHEN_WIDTHS);
+    if (baseAlen > 0 && sum(baseA) < baseAlen) {
+      warnings.push('Стена A: остаток ' + (baseAlen - sum(baseA)) + ' мм не заполнен модулями из ряда.');
+    }
+    if (baseAlen === 0 && baseEndA <= baseStartA) warnings.push('Стена A: между углами и пеналом нет места под ряд.');
+
+    var baseB = [], baseBEnd = 0;
+    if (corner) {
+      var lenB = Math.max(0, B - 600);
+      baseB = fillWidths(lenB, KITCHEN_WIDTHS);
+      baseBEnd = -sum(baseB);
+      if (lenB > 0 && sum(baseB) < lenB) {
+        warnings.push('Стена B: остаток ' + (lenB - sum(baseB)) + ' мм не заполнен модулями из ряда.');
+      }
+      if (lenB === 0) warnings.push('Стена B короткая: после углового модуля нет места под ряд.');
+    }
+
+    var baseC = [], baseCEnd = 0;
+    if (isU) {
+      var lenC = Math.max(0, C - 600);
+      baseC = fillWidths(lenC, KITCHEN_WIDTHS);
+      baseCEnd = -sum(baseC);
+      if (lenC > 0 && sum(baseC) < lenC) {
+        warnings.push('Стена C: остаток ' + (lenC - sum(baseC)) + ' мм не заполнен модулями из ряда.');
+      }
+      if (lenC === 0) warnings.push('Стена C короткая: после углового модуля нет места под ряд.');
+    }
+
+    var upperStartA = corner ? 300 : 0;
+    var upperEndA;
+    if (isU) upperEndA = tallW > 0 ? tallX : A - 300;
+    else upperEndA = A - tallW;
+    var upperAlen = Math.max(0, upperEndA - upperStartA);
+    var upperA = fillWidths(upperAlen, KITCHEN_WIDTHS);
+    if (upperAlen > 0 && sum(upperA) < upperAlen) {
+      warnings.push('Верх стены A: остаток ' + (upperAlen - sum(upperA)) + ' мм не заполнен.');
+    }
+
+    var upperB = [], upperBStart = corner ? 300 : 0;
+    if (corner) {
+      var ubLen = Math.max(0, B - 300);
+      upperB = fillWidths(ubLen, KITCHEN_WIDTHS);
+      if (ubLen > 0 && sum(upperB) < ubLen) {
+        warnings.push('Верх стены B: остаток ' + (ubLen - sum(upperB)) + ' мм не заполнен.');
+      }
+    }
+
+    var upperC = [], upperCStart = isU ? 300 : 0;
+    if (isU) {
+      var ucLen = Math.max(0, C - 300);
+      upperC = fillWidths(ucLen, KITCHEN_WIDTHS);
+      if (ucLen > 0 && sum(upperC) < ucLen) {
+        warnings.push('Верх стены C: остаток ' + (ucLen - sum(upperC)) + ' мм не заполнен.');
+      }
+    }
+
+    if (corner && B < 600) warnings.push('Стена B короче 600 мм — угловой модуль не помещается.');
+    if (isU && C < 600) warnings.push('Стена C короче 600 мм — угловой модуль не помещается.');
+    if (isU && A < 1200) warnings.push('Стена A короче 1200 мм — два угловых модуля не помещаются.');
+
+    return {
+      layout: layout, A: A, B: B, C: C,
+      corner: corner, isU: isU,
+      zBEnd: 600 - B, zCEnd: 600 - C,
+      baseStartA: baseStartA, baseEndA: baseEndA, baseA: baseA,
+      tallX: tallX, tallW: tallW,
+      baseB: baseB, baseC: baseC,
+      upperStartA: upperStartA, upperEndA: upperEndA, upperA: upperA,
+      upperB: upperB, upperBStart: upperBStart, upperBEnd: upperBStart - sum(upperB),
+      upperC: upperC, upperCStart: upperCStart, upperCEnd: upperCStart - sum(upperC),
+      warnings: warnings,
+    };
+  }
+
+  function plinthA(x1, x2, zFront) {
+    return boxPanel('Цоколь', x2 - x1, 100, 40, (x1 + x2) / 2, 50, zFront + 20,
+      FIXED.plinth, x2 - x1, 100);
+  }
+  // Цоколь вдоль оси Z: фронт по x = xFront (слева — 600, справа — A−600).
+  function plinthB(zStart, zEnd, xFront) {
+    return boxPanel('Цоколь', 40, 100, zStart - zEnd, xFront - 20, 50, (zStart + zEnd) / 2,
+      FIXED.plinth, zStart - zEnd, 100);
+  }
+
+  // Угловой модуль 600×600: тело + фасады на двух обращённых в комнату гранях.
+  function cornerBase(x0, z0, body, face, y0, D, H, kind) {
+    var panels = [];
+    var cx = x0 + D / 2, cz = z0 + D / 2;
+    var dw = D - 4, dh = H - 4, cy = y0 + H / 2;
+    panels.push(boxPanel('Угловой модуль', D, H, D, cx, cy, cz, body, D, H));
+    panels.push(boxPanel('Фасад угловой', dw, dh, 18, cx, cy, z0 - 9, face, dw, dh));
+    if (kind === 'AB') {
+      panels.push(boxPanel('Фасад угловой', 18, dh, dw, x0 + D + 9, cy, cz, face, dw, dh));
+    } else {
+      panels.push(boxPanel('Фасад угловой', 18, dh, dw, x0 - 9, cy, cz, face, dw, dh));
+    }
+    return panels;
+  }
+
+  // Корпус на стене A (фронт −z) или B (фронт +x).
+  function cabinetLocal(o, kind, start, zArg) {
+    var ps = L3.buildPanels({
+      W: o.W, D: o.D, H: o.H,
+      thickness: 16, backThickness: 4, facadeThickness: 18,
+      facades: o.doors, facadeGap: 2, facadeReveal: 2,
+      material: o.body, backMaterial: FIXED.hdf,
+    });
+    var y = o.y || 0;
+    return ps.map(function (pl) {
+      var p = Object.assign({}, pl);
+      var cx = pl.center[0], cy = pl.center[1] + y, cz = pl.center[2];
+      if (kind === 'A') {
+        p.center = [start + cx, cy, (zArg || 0) + cz];
+      } else {
+        p.center = [o.D - cz, cy, start - cx];
+        p.box = [pl.box[2], pl.box[1], pl.box[0]];
+      }
+      if (pl.name === 'Задняя стенка') p.material = FIXED.hdf;
+      else if (/Фасад/.test(pl.name)) p.material = o.face || o.body;
+      else p.material = o.body;
+      return p;
+    });
+  }
+
+  // Корпус на правой стене C (x = wallX, фронт −x).
+  function cabinetRight(o, start, wallX) {
+    var ps = L3.buildPanels({
+      W: o.W, D: o.D, H: o.H,
+      thickness: 16, backThickness: 4, facadeThickness: 18,
+      facades: o.doors, facadeGap: 2, facadeReveal: 2,
+      material: o.body, backMaterial: FIXED.hdf,
+    });
+    var y = o.y || 0;
+    return ps.map(function (pl) {
+      var p = Object.assign({}, pl);
+      p.center = [wallX - o.D + pl.center[2], pl.center[1] + y, start - pl.center[0]];
+      p.box = [pl.box[2], pl.box[1], pl.box[0]];
+      if (pl.name === 'Задняя стенка') p.material = FIXED.hdf;
+      else if (/Фасад/.test(pl.name)) p.material = o.face || o.body;
+      else p.material = o.body;
+      return p;
+    });
+  }
+
   function buildKitchen(c) {
     var body = find(MATERIALS.body, c.body);
     var face = find(MATERIALS.facade, c.facade);
     var counterMat = find(MATERIALS.countertop, c.countertop);
+    var rows = kitchenRows(c);
     var panels = [];
+    var baseD = 600, wallD = 300, baseH = 850, wallH = 720, plinthH = 100, topT = 28;
+    var topY = plinthH + baseH;
+    var counterY = topY + topT / 2;
+    var A = rows.A, isU = rows.isU, corner = rows.corner;
+    var warnings = rows.warnings.slice();
 
-    var plinthH = 100, baseH = 850, baseD = 600, topT = 28;
-    var wallH = 720, wallD = 300, wallY = 1500;
+    // Углы (низ)
+    if (corner) {
+      panels = panels.concat(cornerBase(0, 0, body, face, plinthH, baseD, baseH, 'AB'));
+      panels.push(plinthA(0, baseD, 0));
+      panels.push(plinthB(baseD, 0, baseD));
+    }
+    if (isU) {
+      panels = panels.concat(cornerBase(A - baseD, 0, body, face, plinthH, baseD, baseH, 'AC'));
+      panels.push(plinthA(A - baseD, A, 0));
+      panels.push(plinthB(baseD, 0, A - baseD));
+    }
 
-    var x = 0;
-    c.baseWidths.forEach(function (w) {
-      panels = panels.concat(cabinet({
+    // Стена A: низ
+    var x = rows.baseStartA;
+    rows.baseA.forEach(function (w) {
+      panels = panels.concat(cabinetLocal({
         W: w, D: baseD, H: baseH, doors: w >= 600 ? 2 : 1,
-        body: body, face: face, x: x, y: plinthH, z: 0,
-      }));
+        body: body, face: face, y: plinthH,
+      }, 'A', x, 0));
       x += w;
     });
-    var baseLen = x;
+    if (rows.baseA.length) panels.push(plinthA(rows.baseStartA, x, 0));
 
-    if (baseLen > 0) {
-      panels.push(boxPanel('Цоколь', baseLen, plinthH, 40, baseLen / 2, plinthH / 2, baseD - 20,
-        FIXED.plinth, baseLen, plinthH));
-    }
-    if (c.counter && baseLen > 0) {
-      panels.push(boxPanel('Столешница', baseLen, topT, baseD + 30, baseLen / 2,
-        plinthH + baseH + topT / 2, baseD / 2 - 15, counterMat, baseLen, baseD + 30));
-    }
-    if (c.sink && baseLen > 0) {
-      var firstW = c.baseWidths[0];
-      var sw = Math.min(600, Math.max(300, firstW - 100));
-      var sd = Math.min(420, baseD - 120);
-      var sx = firstW / 2;
-      panels.push(boxPanel('Мойка', sw, 4, sd, sx, plinthH + baseH + topT + 2, baseD / 2,
-        FIXED.metal, sw, sd));
-      panels.push(boxPanel('Смеситель', 36, 180, 36, sx, plinthH + baseH + topT + 90, 80,
-        FIXED.metal, 36, 36));
-    }
-
-    var wx = 0;
-    c.wallWidths.forEach(function (w) {
-      panels = panels.concat(cabinet({
-        W: w, D: wallD, H: wallH, doors: w >= 600 ? 2 : 1,
-        body: body, face: face, x: wx, y: wallY, z: baseD - wallD,
-      }));
-      wx += w;
+    // Стена B (левая): низ
+    var z = 0;
+    rows.baseB.forEach(function (w) {
+      panels = panels.concat(cabinetLocal({
+        W: w, D: baseD, H: baseH, doors: w >= 600 ? 2 : 1,
+        body: body, face: face, y: plinthH,
+      }, 'B', z, 0));
+      z -= w;
     });
-    var wallLen = wx;
+    if (rows.baseB.length) panels.push(plinthB(0, z, baseD));
 
-    // Пенал стоит вплотную справа от напольного ряда.
-    if (c.tall) {
-      panels = panels.concat(cabinet({
-        W: c.tallWidth, D: baseD, H: 2100, doors: c.tallWidth >= 600 ? 2 : 1,
-        body: body, face: face, x: baseLen, y: 0, z: 0,
-      }));
+    // Стена C (правая, только П): низ
+    var zc = 0;
+    rows.baseC.forEach(function (w) {
+      panels = panels.concat(cabinetRight({
+        W: w, D: baseD, H: baseH, doors: w >= 600 ? 2 : 1,
+        body: body, face: face, y: plinthH,
+      }, zc, A));
+      zc -= w;
+    });
+    if (rows.baseC.length) panels.push(plinthB(0, zc, A - baseD));
+
+    // Верхние ряды
+    var ux = rows.upperStartA;
+    rows.upperA.forEach(function (w) {
+      panels = panels.concat(cabinetLocal({
+        W: w, D: wallD, H: wallH, doors: w >= 600 ? 2 : 1,
+        body: body, face: face, y: 1500,
+      }, 'A', ux, baseD - wallD));
+      ux += w;
+    });
+    var uz = rows.upperBStart;
+    rows.upperB.forEach(function (w) {
+      panels = panels.concat(cabinetLocal({
+        W: w, D: wallD, H: wallH, doors: w >= 600 ? 2 : 1,
+        body: body, face: face, y: 1500,
+      }, 'B', uz, 0));
+      uz -= w;
+    });
+    var uzc = rows.upperCStart;
+    rows.upperC.forEach(function (w) {
+      panels = panels.concat(cabinetRight({
+        W: w, D: wallD, H: wallH, doors: w >= 600 ? 2 : 1,
+        body: body, face: face, y: 1500,
+      }, uzc, A));
+      uzc -= w;
+    });
+
+    // Пенал
+    if (rows.tallW > 0) {
+      panels = panels.concat(cabinetLocal({
+        W: rows.tallW, D: baseD, H: 2100, doors: rows.tallW >= 600 ? 2 : 1,
+        body: body, face: face, y: 0,
+      }, 'A', rows.tallX, 0));
     }
 
-    var totalW = Math.max(baseLen + (c.tall ? c.tallWidth : 0), wallLen);
-    panels.push(boxPanel('Стена', totalW + 400, 2600, 20, totalW / 2, 1300, baseD + 10,
-      FIXED.wall, totalW + 400, 2600, true));
+    // Столешницы: полосы по стенам с вылетом 30 мм, без наложения
+    function counterA(x1, x2) {
+      if (x2 - x1 > 0) {
+        panels.push(boxPanel('Столешница', x2 - x1, topT, baseD + 30, (x1 + x2) / 2, counterY,
+          baseD / 2 - 15, counterMat, x2 - x1, baseD + 30));
+      }
+    }
+    function counterB(z1, z2) {
+      if (z2 - z1 > 0) {
+        panels.push(boxPanel('Столешница', baseD + 30, topT, z2 - z1, (baseD + 30) / 2, counterY,
+          (z1 + z2) / 2, counterMat, baseD + 30, z2 - z1));
+      }
+    }
+    function counterC(z1, z2) {
+      if (z2 - z1 > 0) {
+        panels.push(boxPanel('Столешница', baseD + 30, topT, z2 - z1, A - (baseD + 30) / 2, counterY,
+          (z1 + z2) / 2, counterMat, baseD + 30, z2 - z1));
+      }
+    }
+    if (c.counter) {
+      if (rows.layout === 'straight' || rows.layout === 'l') {
+        counterA(0, A - rows.tallW);
+        if (rows.layout === 'l') counterB(rows.zBEnd, -30);
+      } else {
+        counterA(0, A - baseD - rows.tallW);
+        counterA(A - baseD, A);
+        counterB(rows.zBEnd, -30);
+        counterC(rows.zCEnd, -30);
+      }
+    }
+
+    // Мойка — на первом модуле стены A шириной от 600
+    var sinkPlaced = false;
+    if (c.sink) {
+      var pos = rows.baseStartA;
+      for (var i = 0; i < rows.baseA.length; i++) {
+        var w = rows.baseA[i];
+        if (w >= 600) {
+          var sw = Math.min(600, w - 100);
+          var sd = Math.min(420, baseD - 120);
+          var sx = pos + w / 2;
+          panels.push(boxPanel('Мойка', sw, 4, sd, sx, topY + topT + 2, baseD / 2,
+            FIXED.metal, sw, sd));
+          panels.push(boxPanel('Смеситель', 36, 180, 36, sx, topY + topT + 90, 480,
+            FIXED.metal, 36, 36));
+          sinkPlaced = true;
+          break;
+        }
+        pos += w;
+      }
+      if (!sinkPlaced) warnings.push('Мойка не размещена: на стене A нет модуля шириной от 600 мм.');
+    }
+
+    // Стены комнаты — контекст сцены (в BOM не идут)
+    panels.push(boxPanel('Стена', A + 40, 2600, 20, A / 2, 1300, baseD + 10,
+      FIXED.wall, A + 40, 2600, true));
+    if (corner) {
+      panels.push(boxPanel('Стена', 20, 2600, rows.B, -10, 1300, 600 - rows.B / 2,
+        FIXED.wall, rows.B, 2600, true));
+    }
+    if (isU) {
+      panels.push(boxPanel('Стена', 20, 2600, rows.C, A + 10, 1300, 600 - rows.C / 2,
+        FIXED.wall, rows.C, 2600, true));
+    }
+
+    var baseCount = rows.baseA.length + rows.baseB.length + rows.baseC.length;
+    var upperCount = rows.upperA.length + rows.upperB.length + rows.upperC.length;
+    var corners = (rows.corner ? 1 : 0) + (rows.isU ? 1 : 0);
+    var baseNote = [
+      rows.baseA.length ? 'A: ' + rows.baseA.join(' + ') : null,
+      rows.baseB.length ? 'B: ' + rows.baseB.join(' + ') : null,
+      rows.baseC.length ? 'C: ' + rows.baseC.join(' + ') : null,
+    ].filter(Boolean).join(' · ');
+    var upperNote = [
+      rows.upperA.length ? 'A: ' + rows.upperA.join(' + ') : null,
+      rows.upperB.length ? 'B: ' + rows.upperB.join(' + ') : null,
+      rows.upperC.length ? 'C: ' + rows.upperC.join(' + ') : null,
+    ].filter(Boolean).join(' · ');
+    var wallsNote = 'A ' + rows.A +
+      (rows.corner ? ' · B ' + rows.B : '') +
+      (rows.isU ? ' · C ' + rows.C : '') + ' мм';
 
     var items = [
-      { name: 'Напольные модули', qty: c.baseWidths.length, note: c.baseWidths.join(' / ') + ' мм' },
+      { name: 'Планировка', qty: 1, note: LAYOUTS[rows.layout] },
+      { name: 'Стены', qty: 1, note: wallsNote },
     ];
-    if (c.wallWidths.length) {
-      items.push({ name: 'Настенные модули', qty: c.wallWidths.length, note: c.wallWidths.join(' / ') + ' мм' });
-    }
-    if (c.tall) items.push({ name: 'Пенал', qty: 1, note: c.tallWidth + ' мм' });
-    if (c.counter && baseLen > 0) items.push({ name: 'Столешница', qty: 1, note: baseLen + ' мм' });
-    if (c.sink && baseLen > 0) items.push({ name: 'Мойка', qty: 1, note: 'накладная' });
+    if (baseCount) items.push({ name: 'Напольные модули', qty: baseCount, note: baseNote });
+    if (upperCount) items.push({ name: 'Настенные модули', qty: upperCount, note: upperNote });
+    if (corners) items.push({ name: 'Угловые модули', qty: corners, note: '600×600' });
+    if (rows.tallW > 0) items.push({ name: 'Пенал', qty: 1, note: rows.tallW + ' мм' });
+    if (c.counter) items.push({ name: 'Столешница', qty: 1, note: 'по стенам' });
+    if (c.sink && sinkPlaced) items.push({ name: 'Мойка', qty: 1, note: 'накладная' });
 
-    var warnings = [];
-    if (baseLen === 0) warnings.push('Не выбран ни один напольный модуль.');
-    if (baseLen > 0 && wallLen > baseLen) warnings.push('Настенный ряд длиннее напольного — проверьте компоновку.');
-    if (c.tall && wallLen > baseLen) warnings.push('Пенал и настенный ряд пересекаются по ширине.');
-
-    return { panels: panels, items: items, warnings: warnings };
+    return { panels: panels, items: items, warnings: warnings, rows: rows };
   }
 
   // --- Ванная: тумба у стены + раковина + зеркальный шкаф ---
@@ -456,13 +767,15 @@
   }
 
   var api = {
-    WIDTH_SERIES: WIDTH_SERIES,
+    LAYOUTS: LAYOUTS,
+    KITCHEN_WIDTHS: KITCHEN_WIDTHS,
     MATERIALS: MATERIALS,
     FIXED: FIXED,
     DEFAULTS: DEFAULTS,
     CHECKLISTS: CHECKLISTS,
     PRODUCT: PRODUCT,
     build: build,
+    kitchenRows: kitchenRows,
     toBom: toBom,
     exportJSON: exportJSON,
     toDXF: toDXF,
